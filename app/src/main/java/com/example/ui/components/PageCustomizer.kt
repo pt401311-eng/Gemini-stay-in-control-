@@ -96,6 +96,7 @@ fun CustomizablePageContainer(
     callbacks: PageCustomizerCallbacks,
     modifier: Modifier = Modifier,
     maxWidth: Dp = 680.dp,
+    sectionSpacing: Dp = 14.dp,
     headerContent: (@Composable () -> Unit)? = null,
     footerContent: (@Composable () -> Unit)? = null,
     renderBuiltInBox: @Composable (box: BoxConfig, paddingDp: Dp, minHeightDp: Dp) -> Unit
@@ -128,14 +129,24 @@ fun CustomizablePageContainer(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    val containerMaxWidth = maxWidth
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        val horizontalPad = if (this.maxWidth >= 600.dp) 24.dp else 16.dp
         LazyColumn(
             modifier = Modifier
+                .widthIn(max = containerMaxWidth)
                 .fillMaxSize()
-                .widthIn(max = maxWidth)
                 .testTag("${page.name.lowercase()}_screen"),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(
+                start = horizontalPad,
+                end = horizontalPad,
+                top = 16.dp,
+                bottom = 28.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(sectionSpacing)
         ) {
             if (editMode) {
                 item(key = "customize_toolbar") {

@@ -121,3 +121,20 @@ val BlossomSecondaryContainerDark = Color(0xFF223028)
 // Restrained caution tone (gentle clay, never harsh red)
 val MutedErrorLight = Color(0xFF825850)
 val MutedErrorDark = Color(0xFFC8A097)
+
+// ── Life Summary State Accents (Peace / Average Amber / Slow River Slate-Indigo) ──
+val SummaryPeaceAccentLight = Color(0xFF3A6B5C)
+val SummaryPeaceContainerLight = Color(0xFFDCEAE4)
+val SummaryPeaceAccentDark = Color(0xFF84B8A8)
+val SummaryPeaceContainerDark = Color(0xFF1E342E)
+
+val SummaryAverageAccentLight = Color(0xFF9C661A)
+val SummaryAverageContainerLight = Color(0xFFF3E7D3)
+val SummaryAverageAccentDark = Color(0xFFDDB06B)
+val SummaryAverageContainerDark = Color(0xFF362A19)
+
+val SummaryRiverAccentLight = Color(0xFF4B5C78)
+val SummaryRiverContainerLight = Color(0xFFE0E5EE)
+val SummaryRiverAccentDark = Color(0xFF9BB0CE)
+val SummaryRiverContainerDark = Color(0xFF202836)
+

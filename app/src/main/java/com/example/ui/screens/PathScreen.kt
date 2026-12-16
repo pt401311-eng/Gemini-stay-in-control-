@@ -37,7 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.GoalEntity
 import com.example.data.GoalHorizon
 import com.example.data.PageKey
@@ -86,12 +88,24 @@ fun PathScreen(
         doneHabitIdsToday = state.doneHabitIdsToday,
         callbacks = customizerCallbacks,
         modifier = modifier,
+        maxWidth = 760.dp,
+        sectionSpacing = 20.dp,
         headerContent = {
-            Column {
-                Text("Path", style = MaterialTheme.typography.headlineLarge)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Long-term goals, wins, and weekly self-assessment",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "Path",
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = 24.sp,
+                        lineHeight = 30.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                Text(
+                    text = "Your calm life reflection, long-term goals, wins, and weekly check-in",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.sp,
+                        lineHeight = 21.sp
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

@@ -324,16 +324,17 @@ object PageLayoutDefaults {
             BuiltInBoxSpec(
                 id = "life_summary",
                 title = "Life Reflection & Lake",
-                subtitle = "Insights, strengths, weak points & trajectory",
+                subtitle = "Insights, strengths, trajectory & next step",
                 defaultSize = BoxSize.MEDIUM,
                 options = listOf(
-                    BoxOptionDef("lake_art", "Slow lake artwork"),
-                    BoxOptionDef("pillars", "4-pillar balance bars"),
-                    BoxOptionDef("strengths", "Strong points"),
-                    BoxOptionDef("weaknesses", "Weak points"),
-                    BoxOptionDef("trajectory", "Where life is leading"),
-                    BoxOptionDef("next_step", "One calm next step"),
-                    BoxOptionDef("preview_tabs", "Scene preview buttons")
+                    BoxOptionDef("lake_art", "Slow lake 16:9 hero"),
+                    BoxOptionDef("insights", "Card 1: Insights from data"),
+                    BoxOptionDef("pillars", "Card 1: 4-pillar balance bars"),
+                    BoxOptionDef("strengths", "Card 2: Strong points"),
+                    BoxOptionDef("weaknesses", "Card 2: Weak points"),
+                    BoxOptionDef("trajectory", "Card 3: Where life is leading"),
+                    BoxOptionDef("next_step", "Card 4: Motivation & next step"),
+                    BoxOptionDef("preview_tabs", "Scene preview chips")
                 )
             ),
             BuiltInBoxSpec(

@@ -104,17 +104,7 @@ data class MonkUiState(
     val wins: List<WinEntity> = emptyList(),
     val assessments: List<WeeklyAssessmentEntity> = emptyList(),
     val score: MonkScoreBreakdown = MonkScoreBreakdown(0, 0, 30, 0, 30, 0, 20, 0, 20),
-    val lifeSummary: LifeSummaryReport = LifeSummaryReport(
-        standing = LifeStanding.STRUGGLING,
-        overallScore = 50,
-        trendDelta = 0,
-        pillars = emptyList(),
-        strongPoints = emptyList(),
-        weakPoints = emptyList(),
-        trajectoryTitle = "Still gathering data",
-        trajectoryDetail = "Keep logging your days quietly to reveal where your rhythm is leading.",
-        oneNextStep = "Complete one calm Sacred Task today."
-    )
+    val lifeSummary: LifeSummaryReport = LifeSummaryReport.empty()
 )
 
 private data class CoreSlice(
