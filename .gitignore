@@ -1,0 +1,17 @@
+# Gradle & build outputs
+.gradle/
+.kotlin/
+.build-outputs/
+build/
+app/build/
+*.iml
+.idea/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing & logs
+debug.keystore
+*-debug.log
+.DS_Store
