@@ -8,53 +8,56 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.ui.navigation.BudhaAppShell
-import com.example.ui.theme.BudhaTheme
-import com.example.ui.viewmodel.BudhaViewModel
+import com.example.alarm.TaskAlarmScheduler
+import com.example.ui.navigation.MonkAppShell
+import com.example.ui.theme.MonkTheme
+import com.example.ui.viewmodel.MonkViewModel
 
 class MainActivity : ComponentActivity() {
     companion object {
-        const val ACTION_NEW_HABIT = "com.aistudio.budha.action.NEW_HABIT"
-        const val ACTION_TODAY = "com.aistudio.budha.action.TODAY"
+        const val ACTION_MONK_VIEW = "com.aistudio.lifeofmonk.action.MONK_VIEW"
+        const val ACTION_SANCTUARY = "com.aistudio.lifeofmonk.action.SANCTUARY"
     }
 
-    private var openNewHabitSignal by mutableIntStateOf(0)
-    private var navigateTodaySignal by mutableIntStateOf(0)
+    private var activeViewModel: MonkViewModel? = null
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        handleShortcutIntent(intent)
 
-        val app = application as BudhaApplication
+        val app = application as MonkApplication
         setContent {
             val windowSizeClass = calculateWindowSizeClass(this)
-            val vm: BudhaViewModel = viewModel(
-                factory = BudhaViewModel.Factory(
-                    appContext = app,
-                    repository = app.habitRepository,
-                    preferencesRepository = app.preferencesRepository
+            val vm: MonkViewModel = viewModel(
+                factory = MonkViewModel.Factory(
+                    repository = app.monkRepository,
+                    preferencesRepository = app.preferencesRepository,
+                    onTimerFinishedNotify = { taskTitle, minutes ->
+                        TaskAlarmScheduler.showTimerCompleteNotification(
+                            context = applicationContext,
+                            taskTitle = taskTitle,
+                            minutes = minutes
+                        )
+                    }
                 )
             )
-            val prefs by vm.preferences.collectAsStateWithLifecycle()
+            activeViewModel = vm
+            val state by vm.uiState.collectAsStateWithLifecycle()
 
-            BudhaTheme(
-                themeMode = prefs.themeMode,
-                dynamicColor = prefs.dynamicColor
+            MonkTheme(
+                themeMode = state.prefs.themeMode,
+                scenicTheme = state.prefs.scenicTheme
             ) {
-                BudhaAppShell(
+                MonkAppShell(
                     viewModel = vm,
-                    widthSizeClass = windowSizeClass.widthSizeClass,
-                    openNewHabitSignal = openNewHabitSignal,
-                    navigateTodaySignal = navigateTodaySignal
+                    widthSizeClass = windowSizeClass.widthSizeClass
                 )
             }
         }
+        handleShortcutIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -64,8 +67,8 @@ class MainActivity : ComponentActivity() {
 
     private fun handleShortcutIntent(intent: Intent?) {
         when (intent?.action) {
-            ACTION_NEW_HABIT -> openNewHabitSignal++
-            ACTION_TODAY -> navigateTodaySignal++
+            ACTION_MONK_VIEW -> activeViewModel?.setMonkView(true)
+            ACTION_SANCTUARY -> activeViewModel?.setMonkView(false)
         }
     }
 }

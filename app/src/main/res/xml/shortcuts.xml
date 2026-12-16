@@ -1,24 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
-        android:shortcutId="new_habit"
+        android:shortcutId="monk_view"
         android:enabled="true"
         android:icon="@drawable/ic_notification_budha"
-        android:shortcutShortLabel="@string/shortcut_new_habit_short"
-        android:shortcutLongLabel="@string/shortcut_new_habit_long">
+        android:shortcutShortLabel="@string/shortcut_monk_view_short"
+        android:shortcutLongLabel="@string/shortcut_monk_view_long">
         <intent
-            android:action="com.aistudio.budha.action.NEW_HABIT"
+            android:action="com.aistudio.lifeofmonk.action.MONK_VIEW"
             android:targetPackage="com.aistudio.budha.hbtkqr"
             android:targetClass="com.example.MainActivity" />
     </shortcut>
     <shortcut
-        android:shortcutId="today_checkin"
+        android:shortcutId="sanctuary"
         android:enabled="true"
         android:icon="@drawable/ic_notification_budha"
-        android:shortcutShortLabel="@string/shortcut_today_short"
-        android:shortcutLongLabel="@string/shortcut_today_long">
+        android:shortcutShortLabel="@string/shortcut_sanctuary_short"
+        android:shortcutLongLabel="@string/shortcut_sanctuary_long">
         <intent
-            android:action="com.aistudio.budha.action.TODAY"
+            android:action="com.aistudio.lifeofmonk.action.SANCTUARY"
             android:targetPackage="com.aistudio.budha.hbtkqr"
             android:targetClass="com.example.MainActivity" />
     </shortcut>
