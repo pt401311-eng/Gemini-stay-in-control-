@@ -152,7 +152,7 @@ fun PathScreen(
                                         Text(
                                             text = buildString {
                                                 append(horizonLabel)
-                                                if (linkedHabit != null) append(" · Linked: ${linkedHabit.title}")
+                                                if (linkedHabit != null) append(" · Auto-synced: ${linkedHabit.title}")
                                             },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary

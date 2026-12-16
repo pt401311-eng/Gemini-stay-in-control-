@@ -84,6 +84,7 @@ data class MonkUiState(
     val weekStartEpochDay: Long = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toEpochDay(),
     val prefs: MonkPreferences = MonkPreferences(),
     val todayTasks: List<TaskEntity> = emptyList(),
+    val allActiveTasks: List<TaskEntity> = emptyList(),
     val sacredTask: TaskEntity? = null,
     val secondaryTasks: List<TaskEntity> = emptyList(),
     val todayReflection: DayReflectionEntity? = null,
@@ -244,11 +245,13 @@ class MonkViewModel(
             waterGoalMl = core.prefs.waterGoalMl
         )
 
+        val allActiveTasks = core.tasks.filter { !it.dropped }
         MonkUiState(
             today = today,
             weekStartEpochDay = weekStart,
             prefs = core.prefs,
             todayTasks = todayTasks,
+            allActiveTasks = allActiveTasks,
             sacredTask = sacredTask,
             secondaryTasks = secondaryTasks,
             todayReflection = core.reflections.firstOrNull { it.epochDay == todayEpoch },
@@ -610,6 +613,33 @@ class MonkViewModel(
                 else -> "Saved to ${target.label}"
             }
             notify(note)
+        }
+    }
+
+    fun addSmartTask(
+        title: String,
+        notes: String,
+        scheduledDate: LocalDate,
+        reminderAtMillis: Long?,
+        alarmSound: Boolean,
+        isSacred: Boolean
+    ) {
+        viewModelScope.launch {
+            repository.addSmartTask(
+                title = title,
+                notes = notes,
+                scheduledEpochDay = scheduledDate.toEpochDay(),
+                reminderAtMillis = reminderAtMillis,
+                alarmSoundEnabled = alarmSound,
+                makeSacred = isSacred
+            )
+            if (isSacred && scheduledDate == LocalDate.now()) {
+                preferencesRepository.setMonkViewActive(true)
+                notify("Sacred Task set · entering Monk View")
+            } else {
+                val whenLabel = com.example.domain.TaskSmartParser.formatDateChip(scheduledDate)
+                notify(if (isSacred) "Sacred Task set for $whenLabel" else "Task saved for $whenLabel")
+            }
         }
     }
 

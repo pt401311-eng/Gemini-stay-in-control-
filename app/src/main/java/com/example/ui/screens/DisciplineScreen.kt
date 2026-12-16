@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlinx.coroutines.delay
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -30,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -245,7 +251,7 @@ fun DisciplineScreen(
                                             onClick = { resetTarget = tracker },
                                             modifier = Modifier.weight(1f).testTag("pause_reset_${tracker.id}")
                                         ) {
-                                            Text("Pause & Reset", color = MaterialTheme.colorScheme.secondary)
+                                            Text("Urge Hit · Pause & Reset", color = MaterialTheme.colorScheme.secondary)
                                         }
                                     }
                                     IconButton(onClick = { onDeleteImpulseTracker(tracker.id) }) {
@@ -361,37 +367,100 @@ fun DisciplineScreen(
     }
 
     resetTarget?.let { tracker ->
-        var trigger by remember { mutableStateOf(ImpulseTrigger.STRESS) }
-        var resetAction by remember { mutableStateOf("") }
-        var note by remember { mutableStateOf("") }
+        var step by remember(tracker.id) { mutableIntStateOf(0) } // 0 = guided breath reset, 1 = log trigger
+        var breathPhase by remember(tracker.id) { mutableStateOf("Inhale") }
+        var breathSec by remember(tracker.id) { mutableIntStateOf(4) }
+        var trigger by remember(tracker.id) { mutableStateOf(ImpulseTrigger.STRESS) }
+        var resetAction by remember(tracker.id) { mutableStateOf("Paused for slow breathing") }
+        var note by remember(tracker.id) { mutableStateOf("") }
+
+        LaunchedEffect(step) {
+            if (step == 0) {
+                val phases = listOf("Inhale" to 4, "Hold" to 4, "Exhale" to 4)
+                for ((label, dur) in phases) {
+                    breathPhase = label
+                    for (sec in dur downTo 1) {
+                        breathSec = sec
+                        delay(1000L)
+                    }
+                }
+                step = 1
+            }
+        }
+
+        val targetScale = when (breathPhase) {
+            "Inhale" -> 0.92f
+            "Hold" -> 0.92f
+            else -> 0.56f
+        }
+        val animScale by animateFloatAsState(
+            targetValue = targetScale,
+            animationSpec = tween(durationMillis = if (breathPhase == "Hold") 400 else 3600),
+            label = "impulse_breath_scale"
+        )
+        val accentColor = MaterialTheme.colorScheme.primary
+        val trackColor = MaterialTheme.colorScheme.outlineVariant
 
         AlertDialog(
             onDismissRequest = { resetTarget = null },
-            title = { Text("Pause & Reset") },
+            title = { Text(if (step == 0) "Pause & Breathe" else "Name the Trigger") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Observe without judgment. Naming the trigger weakens the loop.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ImpulseTrigger.entries.forEach { option ->
-                            val selected = trigger == option
-                            Box(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
-                                    .border(1.dp, if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                                    .clickable { trigger = option }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                contentAlignment = Alignment.Center
-                            ) { Text(option.label, style = MaterialTheme.typography.labelLarge) }
+                if (step == 0) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "Take one calm 12-second breath before deciding what comes next.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Box(
+                            modifier = Modifier.size(136.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.size(128.dp)) {
+                                val r = size.minDimension / 2f - 4.dp.toPx()
+                                drawCircle(color = trackColor, radius = r, style = Stroke(width = 1.5.dp.toPx()))
+                                drawCircle(color = accentColor.copy(alpha = 0.14f), radius = r * animScale)
+                                drawCircle(color = accentColor, radius = r * animScale, style = Stroke(width = 2.5.dp.toPx()))
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(breathPhase, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text("${breathSec}s", style = MaterialTheme.typography.headlineSmall, color = accentColor)
+                            }
                         }
                     }
-                    OutlinedTextField(value = resetAction, onValueChange = { resetAction = it.take(160) }, label = { Text("Chosen reset action") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = note, onValueChange = { note = it.take(240) }, label = { Text("Calm note (optional)") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Observe without judgment. Naming the trigger weakens the loop.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ImpulseTrigger.entries.forEach { option ->
+                                val selected = trigger == option
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+                                        .border(1.dp, if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                                        .clickable { trigger = option }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) { Text(option.label, style = MaterialTheme.typography.labelLarge) }
+                            }
+                        }
+                        OutlinedTextField(value = resetAction, onValueChange = { resetAction = it.take(160) }, label = { Text("Chosen reset action") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = note, onValueChange = { note = it.take(240) }, label = { Text("Calm note (optional)") }, maxLines = 2, modifier = Modifier.fillMaxWidth())
+                    }
                 }
             },
             confirmButton = {
-                Button(onClick = { onPauseAndReset(tracker, trigger, resetAction, note); resetTarget = null }) { Text("Record Reset") }
+                if (step == 0) {
+                    Button(onClick = { step = 1 }) { Text("Continue to Log") }
+                } else {
+                    Button(onClick = { onPauseAndReset(tracker, trigger, resetAction, note); resetTarget = null }) { Text("Record Reset") }
+                }
             },
             dismissButton = { TextButton(onClick = { resetTarget = null }) { Text("Cancel") } }
         )

@@ -107,6 +107,33 @@ class MonkRepository(
         }
     }
 
+    suspend fun addSmartTask(
+        title: String,
+        notes: String,
+        scheduledEpochDay: Long,
+        reminderAtMillis: Long?,
+        alarmSoundEnabled: Boolean,
+        timerDurationMinutes: Int? = null,
+        makeSacred: Boolean = false
+    ) {
+        val cleanTitle = title.trim().take(120)
+        if (cleanTitle.isEmpty()) return
+        if (makeSacred) dao.clearSacredForDay(scheduledEpochDay)
+        val task = TaskEntity(
+            title = cleanTitle,
+            notes = notes.trim().take(400),
+            isSacred = makeSacred,
+            scheduledEpochDay = scheduledEpochDay,
+            reminderAtMillis = reminderAtMillis,
+            alarmSoundEnabled = reminderAtMillis != null && alarmSoundEnabled,
+            timerDurationMinutes = timerDurationMinutes?.coerceIn(1, 180)
+        )
+        val insertedId = dao.insertTask(task)
+        if (reminderAtMillis != null && reminderAtMillis > System.currentTimeMillis()) {
+            TaskAlarmScheduler.schedule(context, task.copy(id = insertedId))
+        }
+    }
+
     suspend fun updateTaskSchedule(
         task: TaskEntity,
         reminderAtMillis: Long?,
@@ -208,6 +235,38 @@ class MonkRepository(
             dao.deleteHabitLog(habitId, epochDay)
         } else {
             dao.upsertHabitLog(HabitLogEntity(habitId, epochDay, completed = true))
+        }
+        syncGoalsForHabit(habitId)
+    }
+
+    private suspend fun syncGoalsForHabit(habitId: Long) {
+        val linkedGoals = dao.getAllGoalsOnce().filter { it.linkedHabitId == habitId }
+        if (linkedGoals.isEmpty()) return
+        val today = LocalDate.now().toEpochDay()
+        val logs = dao.getAllHabitLogsOnce().filter { it.habitId == habitId && it.completed }
+        linkedGoals.forEach { goal ->
+            val targetDays = when (goal.horizon) {
+                GoalHorizon.DAYS_30.name -> 30
+                GoalHorizon.DAYS_90.name -> 90
+                else -> 365
+            }
+            val start = goal.createdAtEpochDay.takeIf { it > 0L } ?: (today - 29L)
+            val count = logs.count { it.epochDay >= start && it.epochDay <= today }
+            val pct = ((count.toFloat() / targetDays.coerceAtLeast(1)) * 100f).toInt().coerceIn(0, 100)
+            dao.updateGoal(goal.copy(progressPercent = pct, completed = pct >= 100))
+        }
+    }
+
+    private suspend fun syncGoalsForLearning(label: String, loggedMinutes: Int, targetMinutes: Int) {
+        if (targetMinutes <= 0 || label.isBlank()) return
+        val key = label.trim().lowercase()
+        val goals = dao.getAllGoalsOnce()
+        val pct = ((loggedMinutes.toFloat() / targetMinutes) * 100f).toInt().coerceIn(0, 100)
+        goals.forEach { goal ->
+            val gTitle = goal.title.lowercase()
+            if (gTitle.contains(key) || (key.length >= 4 && key.contains(gTitle.take(8)))) {
+                dao.updateGoal(goal.copy(progressPercent = pct, completed = pct >= 100))
+            }
         }
     }
 
@@ -326,11 +385,14 @@ class MonkRepository(
                         completed = updated >= book.targetMinutes
                     )
                 )
+                syncGoalsForLearning(book.title, updated, book.targetMinutes)
             }
         }
         if (linkedSkillId != null) {
             dao.getSkillById(linkedSkillId)?.let { skill ->
-                dao.updateSkill(skill.copy(loggedMinutes = skill.loggedMinutes + safeMin))
+                val updated = skill.loggedMinutes + safeMin
+                dao.updateSkill(skill.copy(loggedMinutes = updated))
+                syncGoalsForLearning(skill.name, updated, skill.targetMinutes)
             }
         }
     }
@@ -367,7 +429,9 @@ class MonkRepository(
     }
 
     suspend fun logSkillMinutes(skill: SkillEntity, minutes: Int) {
-        dao.updateSkill(skill.copy(loggedMinutes = (skill.loggedMinutes + minutes).coerceAtLeast(0)))
+        val updated = (skill.loggedMinutes + minutes).coerceAtLeast(0)
+        dao.updateSkill(skill.copy(loggedMinutes = updated))
+        syncGoalsForLearning(skill.name, updated, skill.targetMinutes)
     }
 
     suspend fun deleteSkill(id: Long) = dao.deleteSkillById(id)

@@ -69,8 +69,26 @@ fun MonkViewScreen(
         habits = state.habits,
         doneHabitIdsToday = state.doneHabitIdsToday,
         callbacks = customizerCallbacks,
-        maxWidth = 640.dp,
-        modifier = modifier
+        maxWidth = 760.dp,
+        modifier = modifier,
+        headerContent = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "HARMONY · ${state.lifeSummary.standing.badgeText}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "${state.lifeSummary.overallScore}/100",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     ) { box, pad, minH ->
         val title = PageLayoutDefaults.titleFor(PageKey.MONK_VIEW, box)
         when (box.id) {

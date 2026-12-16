@@ -1,21 +1,30 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.AlarmOn
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.NightlightRound
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.StarOutline
@@ -23,6 +32,9 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,6 +44,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -51,6 +65,7 @@ import com.example.data.CaptureTarget
 import com.example.data.PageKey
 import com.example.data.PageLayoutDefaults
 import com.example.data.TaskEntity
+import com.example.domain.TaskSmartParser
 import com.example.ui.components.CustomizablePageContainer
 import com.example.ui.components.MonkCheckBox
 import com.example.ui.components.MonkPanel
@@ -64,7 +79,19 @@ import com.example.ui.components.ThinProgressBar
 import com.example.ui.components.formatReminderTime
 import com.example.ui.viewmodel.FocusTimerState
 import com.example.ui.viewmodel.MonkUiState
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
+private enum class TaskDateFilter(val label: String) {
+    TODAY("Today"),
+    TOMORROW("Tomorrow"),
+    ALL("All")
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SanctuaryScreen(
     state: MonkUiState,
@@ -72,6 +99,7 @@ fun SanctuaryScreen(
     editMode: Boolean,
     customizerCallbacks: PageCustomizerCallbacks,
     onQuickCapture: (CaptureTarget, String, Boolean, Long?, Boolean, Int?) -> Unit,
+    onAddSmartTask: (String, String, LocalDate, Long?, Boolean, Boolean) -> Unit,
     onToggleTask: (TaskEntity) -> Unit,
     onUpdateTaskSchedule: (TaskEntity, Long?, Boolean, Int?) -> Unit,
     onStartTaskTimer: (TaskEntity, Int?) -> Unit,
@@ -84,13 +112,61 @@ fun SanctuaryScreen(
     modifier: Modifier = Modifier
 ) {
     var captureText by remember { mutableStateOf("") }
+    var captureNote by remember { mutableStateOf("") }
+    var captureNoteExpanded by remember { mutableStateOf(false) }
     var captureTarget by remember { mutableStateOf(CaptureTarget.TASK) }
+    var manualCaptureDate by remember { mutableStateOf<LocalDate?>(null) }
     var pendingReminderMillis by remember { mutableStateOf<Long?>(null) }
     var pendingAlarmSound by remember { mutableStateOf(false) }
     var pendingTimerMinutes by remember { mutableStateOf<Int?>(null) }
     var showCaptureScheduleDialog by remember { mutableStateOf(false) }
+    var showCaptureDatePicker by remember { mutableStateOf(false) }
     var editingScheduleTask by remember { mutableStateOf<TaskEntity?>(null) }
     var showCloseDayDialog by remember { mutableStateOf(false) }
+    var dateFilter by remember { mutableStateOf(TaskDateFilter.TODAY) }
+
+    val parsedCapture = remember(captureText, state.today, captureTarget) {
+        if (captureTarget == CaptureTarget.TASK) TaskSmartParser.parse(captureText, state.today)
+        else TaskSmartParser.parse("")
+    }
+    val effectiveCaptureDate = manualCaptureDate ?: parsedCapture.detectedDate ?: state.today
+
+    fun saveCapture(sacred: Boolean) {
+        if (captureText.isBlank()) return
+        if (captureTarget == CaptureTarget.TASK) {
+            val detectedMillis = parsedCapture.detectedHour?.let { h ->
+                val m = parsedCapture.detectedMinute ?: 0
+                ZonedDateTime.of(effectiveCaptureDate, LocalTime.of(h, m), ZoneId.systemDefault())
+                    .toInstant().toEpochMilli()
+                    .takeIf { it > System.currentTimeMillis() - 60_000L }
+            }
+            val finalReminder = pendingReminderMillis ?: detectedMillis
+            val finalAlarm = if (pendingReminderMillis != null) pendingAlarmSound else finalReminder != null
+            val finalNote = captureNote.ifBlank { parsedCapture.detectedNote.orEmpty() }
+            if (pendingTimerMinutes != null && finalReminder == null && effectiveCaptureDate == state.today) {
+                onQuickCapture(CaptureTarget.TASK, parsedCapture.cleanTitle, sacred, null, false, pendingTimerMinutes)
+                if (sacred) onOpenMonkView()
+            } else {
+                onAddSmartTask(
+                    parsedCapture.cleanTitle,
+                    finalNote,
+                    effectiveCaptureDate,
+                    finalReminder,
+                    finalAlarm,
+                    sacred
+                )
+            }
+        } else {
+            onQuickCapture(captureTarget, captureText, false, null, false, null)
+        }
+        captureText = ""
+        captureNote = ""
+        captureNoteExpanded = false
+        manualCaptureDate = null
+        pendingReminderMillis = null
+        pendingAlarmSound = false
+        pendingTimerMinutes = null
+    }
 
     val boxes = state.prefs.layoutFor(PageKey.SANCTUARY)
 
@@ -104,10 +180,10 @@ fun SanctuaryScreen(
         modifier = modifier,
         headerContent = if (focusTimer.running || focusTimer.linkedTaskId != null) {
             {
-                val mins = focusTimer.remainingSeconds / 60
-                val secs = focusTimer.remainingSeconds % 60
+                val mins = (focusTimer.remainingSeconds / 60).coerceAtLeast(0)
+                val secs = (focusTimer.remainingSeconds % 60).coerceAtLeast(0)
                 val ratio = if (focusTimer.totalSeconds <= 0) 0f else {
-                    1f - (focusTimer.remainingSeconds.toFloat() / focusTimer.totalSeconds)
+                    (1f - (focusTimer.remainingSeconds.toFloat() / focusTimer.totalSeconds)).coerceIn(0f, 1f)
                 }
                 MonkPanel(highlighted = true, contentPadding = 14.dp) {
                     Row(
@@ -121,7 +197,7 @@ fun SanctuaryScreen(
                                 text = focusTimer.linkedTaskTitle ?: "${focusTimer.mode.label} session",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
-                                maxLines = 1
+                                maxLines = 2
                             )
                         }
                         Text(
@@ -226,65 +302,24 @@ fun SanctuaryScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            MonkCheckBox(
-                                checked = sacred.completed,
-                                contentDescription = "Toggle sacred task",
-                                onClick = { onToggleTask(sacred) },
-                                modifier = Modifier.testTag("sacred_task_toggle")
-                            )
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = sacred.title,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (sacred.completed) MaterialTheme.colorScheme.onSurfaceVariant
-                                    else MaterialTheme.colorScheme.onSurface,
-                                    textDecoration = if (sacred.completed) TextDecoration.LineThrough else TextDecoration.None
-                                )
-                                if (box.shows("schedule")) {
-                                    TaskScheduleSummary(task = sacred)
-                                }
-                                if (box.shows("notes") && sacred.notes.isNotBlank()) {
-                                    Text(
-                                        text = sacred.notes,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            if (!sacred.completed && box.shows("timer_btn")) {
-                                IconButton(
-                                    onClick = { onStartTaskTimer(sacred, sacred.timerDurationMinutes) },
-                                    modifier = Modifier.testTag("sacred_task_timer")
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.Timer,
-                                        contentDescription = stringResource(R.string.cd_start_task_timer),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                            if (!sacred.completed && box.shows("alarm_btn")) {
-                                IconButton(
-                                    onClick = { editingScheduleTask = sacred },
-                                    modifier = Modifier.testTag("sacred_task_alarm")
-                                ) {
-                                    Icon(
-                                        if (sacred.reminderAtMillis != null) Icons.Outlined.AlarmOn else Icons.Outlined.Alarm,
-                                        contentDescription = stringResource(R.string.cd_schedule_task),
-                                        tint = if (sacred.reminderAtMillis != null) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        }
+                        TaskItemLayout(
+                            task = sacred,
+                            today = state.today,
+                            isSacred = true,
+                            showSchedule = box.shows("schedule"),
+                            showNotes = box.shows("notes"),
+                            showTimerBtn = !sacred.completed && box.shows("timer_btn"),
+                            showAlarmBtn = !sacred.completed && box.shows("alarm_btn"),
+                            showPromoteBtn = false,
+                            showDropBtn = false,
+                            onToggle = { onToggleTask(sacred) },
+                            onStartTimer = { onStartTaskTimer(sacred, sacred.timerDurationMinutes) },
+                            onEditSchedule = { editingScheduleTask = sacred },
+                            onPromote = {},
+                            onDrop = {},
+                            onFocusSacred = onOpenMonkView,
+                            toggleTestTag = "sacred_task_toggle"
+                        )
                     }
                 }
             }
@@ -292,35 +327,15 @@ fun SanctuaryScreen(
                 MonkPanel(contentPadding = pad, minHeight = minH) {
                     MonkSectionLabel(text = title)
                     if (box.shows("target_tabs")) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CaptureTarget.entries.forEach { target ->
                                 val selected = captureTarget == target
-                                Box(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(
-                                            if (selected) MaterialTheme.colorScheme.primaryContainer
-                                            else MaterialTheme.colorScheme.surfaceContainer
-                                        )
-                                        .border(
-                                            1.dp,
-                                            if (selected) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.outlineVariant,
-                                            RoundedCornerShape(8.dp)
-                                        )
-                                        .clickable { captureTarget = target }
-                                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                                        .testTag("capture_target_${target.name.lowercase()}"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = target.label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                                        else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                SmallFilterChip(
+                                    label = target.label,
+                                    selected = selected,
+                                    onClick = { captureTarget = target },
+                                    testTag = "capture_target_${target.name.lowercase()}"
+                                )
                             }
                         }
                     }
@@ -331,17 +346,19 @@ fun SanctuaryScreen(
                     ) {
                         OutlinedTextField(
                             value = captureText,
-                            onValueChange = { captureText = it.take(140) },
+                            onValueChange = { captureText = it.take(220) },
                             placeholder = {
                                 Text(
                                     when (captureTarget) {
-                                        CaptureTarget.TASK -> "Add a task for today..."
+                                        CaptureTarget.TASK -> "e.g., Draft sitrep tomorrow 08:30 - notes"
                                         CaptureTarget.HABIT -> "Add a daily discipline habit..."
                                         CaptureTarget.NOTE -> "Capture a quiet thought..."
                                     }
                                 )
                             },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { saveCapture(sacred = false) }),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("quick_capture_input")
@@ -361,64 +378,114 @@ fun SanctuaryScreen(
                             }
                         }
                     }
-                    if (captureTarget == CaptureTarget.TASK && (pendingReminderMillis != null || pendingTimerMinutes != null)) {
-                        val parts = buildList {
-                            pendingReminderMillis?.let { ms ->
-                                add("${if (pendingAlarmSound) "Alarm" else "Reminder"} · ${formatReminderTime(ms)}")
+
+                    // Smart parser preview & quick date/note chips for Tasks
+                    if (captureTarget == CaptureTarget.TASK) {
+                        AnimatedVisibility(visible = parsedCapture.hasAnyDetection) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Outlined.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                val preview = buildList {
+                                    parsedCapture.detectedDate?.let { add(TaskSmartParser.formatDateChip(it, state.today)) }
+                                    parsedCapture.detectedTimeLabel?.let { add(it) }
+                                    if (!parsedCapture.detectedNote.isNullOrBlank()) add("note")
+                                }
+                                Text(
+                                    text = "Detected: ${preview.joinToString(" · ")}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
-                            pendingTimerMinutes?.let { add("${it}m timer") }
                         }
-                        Text(
-                            text = parts.joinToString("  •  "),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            SmallFilterChip(
+                                label = "Today",
+                                selected = effectiveCaptureDate == state.today,
+                                onClick = { manualCaptureDate = state.today }
+                            )
+                            SmallFilterChip(
+                                label = "Tomorrow",
+                                selected = effectiveCaptureDate == state.today.plusDays(1),
+                                onClick = { manualCaptureDate = state.today.plusDays(1) }
+                            )
+                            val custom = effectiveCaptureDate != state.today && effectiveCaptureDate != state.today.plusDays(1)
+                            SmallFilterChip(
+                                label = if (custom) TaskSmartParser.formatDateChip(effectiveCaptureDate, state.today) else "Date",
+                                selected = custom,
+                                icon = {
+                                    Icon(Icons.Outlined.CalendarToday, contentDescription = null, modifier = Modifier.size(13.dp))
+                                },
+                                onClick = { showCaptureDatePicker = true }
+                            )
+                            SmallFilterChip(
+                                label = if (captureNote.isNotBlank() || !parsedCapture.detectedNote.isNullOrBlank()) "Note ✓" else "+ Note",
+                                selected = captureNoteExpanded || captureNote.isNotBlank(),
+                                icon = {
+                                    Icon(Icons.Outlined.EditNote, contentDescription = null, modifier = Modifier.size(13.dp))
+                                },
+                                onClick = { captureNoteExpanded = !captureNoteExpanded }
+                            )
+                        }
+
+                        AnimatedVisibility(visible = captureNoteExpanded) {
+                            OutlinedTextField(
+                                value = captureNote,
+                                onValueChange = { captureNote = it.take(400) },
+                                label = { Text("Details / Note") },
+                                placeholder = { Text(parsedCapture.detectedNote ?: "Optional context...") },
+                                minLines = 2,
+                                maxLines = 4,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        if (pendingReminderMillis != null || pendingTimerMinutes != null) {
+                            val parts = buildList {
+                                pendingReminderMillis?.let { ms ->
+                                    add("${if (pendingAlarmSound) "Alarm" else "Reminder"} · ${formatReminderTime(ms)}")
+                                }
+                                pendingTimerMinutes?.let { add("${it}m timer") }
+                            }
+                            Text(
+                                text = parts.joinToString("  •  "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Button(
-                            onClick = {
-                                if (captureText.isNotBlank()) {
-                                    onQuickCapture(
-                                        captureTarget,
-                                        captureText,
-                                        false,
-                                        if (captureTarget == CaptureTarget.TASK) pendingReminderMillis else null,
-                                        if (captureTarget == CaptureTarget.TASK) pendingAlarmSound else false,
-                                        if (captureTarget == CaptureTarget.TASK) pendingTimerMinutes else null
-                                    )
-                                    captureText = ""
-                                    pendingReminderMillis = null
-                                    pendingAlarmSound = false
-                                    pendingTimerMinutes = null
-                                }
-                            },
+                            onClick = { saveCapture(sacred = false) },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("quick_capture_save")
                         ) {
-                            Text("Save")
+                            Text(if (captureTarget == CaptureTarget.TASK) "Save Task" else "Save")
                         }
                         if (captureTarget == CaptureTarget.TASK && box.shows("set_sacred_btn")) {
                             OutlinedButton(
-                                onClick = {
-                                    if (captureText.isNotBlank()) {
-                                        onQuickCapture(
-                                            CaptureTarget.TASK,
-                                            captureText,
-                                            true,
-                                            pendingReminderMillis,
-                                            pendingAlarmSound,
-                                            pendingTimerMinutes
-                                        )
-                                        captureText = ""
-                                        pendingReminderMillis = null
-                                        pendingAlarmSound = false
-                                        pendingTimerMinutes = null
-                                    }
-                                },
+                                onClick = { saveCapture(sacred = true) },
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text("Set Sacred")
@@ -428,89 +495,61 @@ fun SanctuaryScreen(
                 }
             }
             "secondary_tasks" -> {
-                val visibleTasks = if (box.shows("completed")) state.secondaryTasks
-                else state.secondaryTasks.filter { !it.completed }
+                val filteredByDate = remember(state.allActiveTasks, state.secondaryTasks, dateFilter, state.today) {
+                    val todayEpoch = state.today.toEpochDay()
+                    val base = when (dateFilter) {
+                        TaskDateFilter.TODAY -> state.secondaryTasks
+                        TaskDateFilter.TOMORROW -> state.allActiveTasks.filter { it.scheduledEpochDay == todayEpoch + 1L }
+                        TaskDateFilter.ALL -> state.allActiveTasks
+                            .filter { it.scheduledEpochDay >= todayEpoch }
+                            .sortedWith(compareBy<TaskEntity> { it.scheduledEpochDay }.thenBy { it.completed })
+                    }
+                    if (box.shows("completed")) base else base.filter { !it.completed }
+                }
 
                 MonkPanel(contentPadding = pad, minHeight = minH) {
                     MonkSectionLabel(
                         text = title,
-                        trailing = "${state.secondaryTasks.count { it.completed }}/${state.secondaryTasks.size}"
+                        trailing = "${filteredByDate.count { it.completed }}/${filteredByDate.size}"
                     )
-                    if (visibleTasks.isEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        TaskDateFilter.entries.forEach { f ->
+                            SmallFilterChip(
+                                label = f.label,
+                                selected = dateFilter == f,
+                                onClick = { dateFilter = f }
+                            )
+                        }
+                    }
+                    if (filteredByDate.isEmpty()) {
                         Text(
-                            text = "No tasks queued here. Keep today light and deliberate.",
+                            text = "No tasks queued for ${dateFilter.label.lowercase()}. Keep the day light and deliberate.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
-                        visibleTasks.forEachIndexed { idx, task ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                MonkCheckBox(
-                                    checked = task.completed,
-                                    contentDescription = "Toggle ${task.title}",
-                                    onClick = { onToggleTask(task) }
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = task.title,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = if (task.completed) MaterialTheme.colorScheme.onSurfaceVariant
-                                        else MaterialTheme.colorScheme.onSurface,
-                                        textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None
-                                    )
-                                    if (box.shows("schedule")) {
-                                        TaskScheduleSummary(task = task)
-                                    }
-                                }
-                                if (!task.completed && box.shows("timer_btn")) {
-                                    IconButton(onClick = { onStartTaskTimer(task, task.timerDurationMinutes) }) {
-                                        Icon(
-                                            Icons.Outlined.Timer,
-                                            contentDescription = stringResource(R.string.cd_start_task_timer),
-                                            tint = if (task.timerDurationMinutes != null) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                                if (!task.completed && box.shows("alarm_btn")) {
-                                    IconButton(onClick = { editingScheduleTask = task }) {
-                                        Icon(
-                                            if (task.reminderAtMillis != null) Icons.Outlined.AlarmOn else Icons.Outlined.Alarm,
-                                            contentDescription = stringResource(R.string.cd_schedule_task),
-                                            tint = if (task.reminderAtMillis != null) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                                if (!task.completed && box.shows("promote_btn")) {
-                                    IconButton(onClick = { onPromoteSacred(task) }) {
-                                        Icon(
-                                            Icons.Outlined.StarOutline,
-                                            contentDescription = "Promote to Sacred Task",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                                IconButton(onClick = { onDropTask(task) }) {
-                                    Icon(
-                                        Icons.Outlined.Close,
-                                        contentDescription = "Drop task",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                            if (idx < visibleTasks.lastIndex) {
+                        filteredByDate.forEachIndexed { idx, task ->
+                            TaskItemLayout(
+                                task = task,
+                                today = state.today,
+                                isSacred = task.isSacred,
+                                showSchedule = box.shows("schedule"),
+                                showNotes = true,
+                                showTimerBtn = !task.completed && box.shows("timer_btn"),
+                                showAlarmBtn = !task.completed && box.shows("alarm_btn"),
+                                showPromoteBtn = !task.completed && !task.isSacred && box.shows("promote_btn"),
+                                showDropBtn = true,
+                                onToggle = { onToggleTask(task) },
+                                onStartTimer = { onStartTaskTimer(task, task.timerDurationMinutes) },
+                                onEditSchedule = { editingScheduleTask = task },
+                                onPromote = { onPromoteSacred(task) },
+                                onDrop = { onDropTask(task) },
+                                onFocusSacred = if (task.isSacred) onOpenMonkView else null
+                            )
+                            if (idx < filteredByDate.lastIndex) {
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                             }
                         }
@@ -543,13 +582,13 @@ fun SanctuaryScreen(
                             }
                         }
                         if (box.shows("button")) {
-                            Spacer(modifier = Modifier.size(8.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                             OutlinedButton(
                                 onClick = { showCloseDayDialog = true },
                                 modifier = Modifier.testTag("open_close_day_button")
                             ) {
                                 Icon(Icons.Outlined.NightlightRound, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.size(4.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(if (state.todayReflection != null) "Review" else "Close")
                             }
                         }
@@ -559,9 +598,32 @@ fun SanctuaryScreen(
         }
     }
 
+    if (showCaptureDatePicker) {
+        val initialMs = effectiveCaptureDate.atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli()
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMs)
+        DatePickerDialog(
+            onDismissRequest = { showCaptureDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { ms ->
+                            manualCaptureDate = Instant.ofEpochMilli(ms).atZone(ZoneId.of("UTC")).toLocalDate()
+                        }
+                        showCaptureDatePicker = false
+                    }
+                ) { Text("Select") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCaptureDatePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
     if (showCaptureScheduleDialog) {
         TaskScheduleDialog(
-            taskTitle = captureText.ifBlank { "New task" },
+            taskTitle = parsedCapture.cleanTitle.ifBlank { "New task" },
             initialReminderMillis = pendingReminderMillis,
             initialAlarmSound = pendingAlarmSound,
             initialTimerMinutes = pendingTimerMinutes,
@@ -659,6 +721,200 @@ fun SanctuaryScreen(
             dismissButton = {
                 TextButton(onClick = { showCloseDayDialog = false }) { Text("Cancel") }
             }
+        )
+    }
+}
+
+/**
+ * Clean non-cramped task layout:
+ * - Line 1: Full-width checkbox + wrapping task title (never squeezed beside icons)
+ * - Line 2: Date, schedule, and note metadata cleanly below
+ * - Line 3: Well-spaced action icon row on its own line
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TaskItemLayout(
+    task: TaskEntity,
+    today: LocalDate,
+    isSacred: Boolean,
+    showSchedule: Boolean,
+    showNotes: Boolean,
+    showTimerBtn: Boolean,
+    showAlarmBtn: Boolean,
+    showPromoteBtn: Boolean,
+    showDropBtn: Boolean,
+    onToggle: () -> Unit,
+    onStartTimer: () -> Unit,
+    onEditSchedule: () -> Unit,
+    onPromote: () -> Unit,
+    onDrop: () -> Unit,
+    onFocusSacred: (() -> Unit)? = null,
+    toggleTestTag: String? = null
+) {
+    val taskDate = remember(task.scheduledEpochDay) { LocalDate.ofEpochDay(task.scheduledEpochDay) }
+    val showDateBadge = taskDate != today
+    val hasActions = showTimerBtn || showAlarmBtn || showPromoteBtn || showDropBtn || (isSacred && onFocusSacred != null)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        // Line 1: Full-width Checkbox + Wrapping Title
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            MonkCheckBox(
+                checked = task.completed,
+                contentDescription = "Toggle ${task.title}",
+                onClick = onToggle,
+                modifier = if (toggleTestTag != null) Modifier.testTag(toggleTestTag) else Modifier
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(top = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = task.title,
+                    style = if (isSacred) MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
+                    else MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                    color = if (task.completed) MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.onSurface,
+                    textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None
+                )
+
+                // Line 2: Metadata (date + reminder/timer + note)
+                if (showDateBadge || (showSchedule && (task.reminderAtMillis != null || task.timerDurationMinutes != null))) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (showDateBadge) {
+                            Text(
+                                text = TaskSmartParser.formatDateChip(taskDate, today),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (showSchedule) {
+                            TaskScheduleSummary(task = task)
+                        }
+                    }
+                }
+                if (showNotes && task.notes.isNotBlank()) {
+                    Text(
+                        text = task.notes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // Line 3: Well-spaced action icon row on its own line
+        if (hasActions) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 42.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (isSacred && !task.completed && onFocusSacred != null) {
+                    TextButton(onClick = onFocusSacred) {
+                        Text("Focus Session", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                if (showTimerBtn) {
+                    IconButton(onClick = onStartTimer) {
+                        Icon(
+                            Icons.Outlined.Timer,
+                            contentDescription = stringResource(R.string.cd_start_task_timer),
+                            tint = if (task.timerDurationMinutes != null) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+                if (showAlarmBtn) {
+                    IconButton(onClick = onEditSchedule) {
+                        Icon(
+                            if (task.reminderAtMillis != null) Icons.Outlined.AlarmOn else Icons.Outlined.Alarm,
+                            contentDescription = stringResource(R.string.cd_schedule_task),
+                            tint = if (task.reminderAtMillis != null) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+                if (showPromoteBtn) {
+                    IconButton(onClick = onPromote) {
+                        Icon(
+                            Icons.Outlined.StarOutline,
+                            contentDescription = "Promote to Sacred Task",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+                if (showDropBtn) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    IconButton(onClick = onDrop) {
+                        Icon(
+                            Icons.Outlined.Close,
+                            contentDescription = "Drop task",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmallFilterChip(
+    label: String,
+    selected: Boolean,
+    icon: (@Composable () -> Unit)? = null,
+    testTag: String? = null,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(8.dp))
+            .background(
+                if (selected) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceContainer
+            )
+            .border(
+                1.dp,
+                if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.outlineVariant,
+                RoundedCornerShape(8.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        if (icon != null) icon()
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
         )
     }
 }

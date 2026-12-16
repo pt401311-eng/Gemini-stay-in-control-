@@ -95,7 +95,7 @@ fun CustomizablePageContainer(
     doneHabitIdsToday: Set<Long>,
     callbacks: PageCustomizerCallbacks,
     modifier: Modifier = Modifier,
-    maxWidth: Dp = 680.dp,
+    maxWidth: Dp = 760.dp,
     sectionSpacing: Dp = 14.dp,
     headerContent: (@Composable () -> Unit)? = null,
     footerContent: (@Composable () -> Unit)? = null,
@@ -144,7 +144,7 @@ fun CustomizablePageContainer(
                 start = horizontalPad,
                 end = horizontalPad,
                 top = 16.dp,
-                bottom = 28.dp
+                bottom = 88.dp
             ),
             verticalArrangement = Arrangement.spacedBy(sectionSpacing)
         ) {

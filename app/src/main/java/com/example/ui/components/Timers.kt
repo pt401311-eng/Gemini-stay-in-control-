@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -180,11 +184,23 @@ fun BreathingTimerPanel(
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.outlineVariant
-    val scaleFactor = when (state.phaseLabel) {
+    val rawScale = when (state.phaseLabel) {
         "Inhale" -> 0.55f + 0.40f * state.phaseProgress
         "Exhale" -> 0.95f - 0.40f * state.phaseProgress
-        "Hold" -> 0.85f
+        "Hold" -> 0.88f
         else -> 0.62f
+    }
+    val scaleFactor by animateFloatAsState(
+        targetValue = rawScale,
+        animationSpec = tween(durationMillis = 120, easing = LinearEasing),
+        label = "breathing_scale"
+    )
+    val cueText = when (state.phaseLabel) {
+        "Inhale" -> "Breathe in gently through the nose"
+        "Hold" -> "Rest softly — no tension"
+        "Exhale" -> "Release slowly and relax your shoulders"
+        "Paused" -> "Take your time, resume whenever ready"
+        else -> "Find a comfortable posture and begin"
     }
 
     MonkPanel(modifier = modifier) {
@@ -264,6 +280,11 @@ fun BreathingTimerPanel(
                 }
             }
         }
+        Text(
+            text = cueText,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         Row(
             modifier = Modifier.fillMaxWidth(),

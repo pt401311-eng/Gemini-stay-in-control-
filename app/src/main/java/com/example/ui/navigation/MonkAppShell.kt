@@ -29,11 +29,13 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.SelfImprovement
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.SelfImprovement
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,6 +65,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -75,6 +78,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.R
 import com.example.ui.components.DataVaultSheet
 import com.example.ui.components.PageCustomizerCallbacks
+import com.example.ui.components.QuickAddTaskDialog
 import com.example.ui.screens.BodyScreen
 import com.example.ui.screens.DisciplineScreen
 import com.example.ui.screens.MindScreen
@@ -141,6 +145,7 @@ fun MonkAppShell(
 
     val snackbarHostState = remember { SnackbarHostState() }
     var showVault by remember { mutableStateOf(false) }
+    var showQuickAdd by remember { mutableStateOf(false) }
     val dateFmt = remember { DateTimeFormatter.ofPattern("EEE, MMM d") }
 
     LaunchedEffect(Unit) {
@@ -190,6 +195,21 @@ fun MonkAppShell(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            floatingActionButton = {
+                if (!monkViewActive && !customizeMode) {
+                    FloatingActionButton(
+                        onClick = { showQuickAdd = true },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.testTag("global_quick_add_fab")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Quick add task"
+                        )
+                    }
+                }
+            },
             topBar = {
                 Column(
                     modifier = Modifier
@@ -312,8 +332,13 @@ fun MonkAppShell(
                                     label = {
                                         Text(
                                             text = stringResource(tab.labelRes),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            maxLines = 1
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 10.sp,
+                                                letterSpacing = 0.sp
+                                            ),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Clip
                                         )
                                     },
                                     colors = NavigationBarItemDefaults.colors(
@@ -365,6 +390,7 @@ fun MonkAppShell(
                                 editMode = customizeMode,
                                 customizerCallbacks = customizerCallbacks,
                                 onQuickCapture = viewModel::quickCapture,
+                                onAddSmartTask = viewModel::addSmartTask,
                                 onToggleTask = viewModel::toggleTask,
                                 onUpdateTaskSchedule = viewModel::updateTaskSchedule,
                                 onStartTaskTimer = viewModel::startTaskTimer,
@@ -460,6 +486,14 @@ fun MonkAppShell(
             onResetStarter = viewModel::resetToStarterData,
             onClearAll = viewModel::clearAllData,
             onShowMessage = viewModel::showMessage
+        )
+    }
+
+    if (showQuickAdd) {
+        QuickAddTaskDialog(
+            today = state.today,
+            onDismiss = { showQuickAdd = false },
+            onSave = viewModel::addSmartTask
         )
     }
 }
