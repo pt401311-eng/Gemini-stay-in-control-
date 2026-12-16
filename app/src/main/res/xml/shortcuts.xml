@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_habit"
+        android:enabled="true"
+        android:icon="@drawable/ic_notification_budha"
+        android:shortcutShortLabel="@string/shortcut_new_habit_short"
+        android:shortcutLongLabel="@string/shortcut_new_habit_long">
+        <intent
+            android:action="com.aistudio.budha.action.NEW_HABIT"
+            android:targetPackage="com.aistudio.budha.hbtkqr"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="today_checkin"
+        android:enabled="true"
+        android:icon="@drawable/ic_notification_budha"
+        android:shortcutShortLabel="@string/shortcut_today_short"
+        android:shortcutLongLabel="@string/shortcut_today_long">
+        <intent
+            android:action="com.aistudio.budha.action.TODAY"
+            android:targetPackage="com.aistudio.budha.hbtkqr"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+</shortcuts>
